@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Update Aggregator Pipeline — UI Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --border-color: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Global Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur px-6 py-3 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center gap-3">
+      <div class="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-white shadow-md shadow-blue-500/20">
+        ⚡
+      </div>
+      <div>
+        <h1 class="text-sm font-semibold tracking-wide text-white flex items-center gap-2">
+          Update Aggregator
+          <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">Pipeline v2.0</span>
+        </h1>
+        <p class="text-xs text-slate-400">Multi-Channel Ingestion & Broadcast System</p>
+      </div>
+    </div>
+
+    <!-- Role Simulator Switcher -->
+    <div class="flex items-center gap-4">
+      <div class="flex items-center bg-slate-800 p-1 rounded-lg border border-slate-700 text-xs">
+        <span class="text-slate-400 px-2 font-medium">Role Simulator:</span>
+        <button id="role-admin-btn" onclick="setRole('admin')" class="px-2.5 py-1 rounded font-medium bg-blue-600 text-white transition-all">
+          Admin
+        </button>
+        <button id="role-user-btn" onclick="setRole('user')" class="px-2.5 py-1 rounded font-medium text-slate-400 hover:text-white transition-all">
+          Regular User
+        </button>
+      </div>
+
+      <div class="h-5 w-px bg-slate-800"></div>
+
+      <!-- Auth State Indicator -->
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xs font-bold" id="user-avatar">
+          AD
+        </div>
+        <div class="text-xs">
+          <div class="font-medium text-slate-200" id="user-email-display">admin@pipeline.internal</div>
+          <div class="text-[11px] text-emerald-400 flex items-center gap-1 font-mono">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="role-label">admin</span> role active
+          </div>
+        </div>
+        <button onclick="switchScreen('login')" class="ml-2 text-xs text-slate-400 hover:text-rose-400 px-2 py-1 rounded hover:bg-slate-800/80 transition-colors">
+          Logout
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="flex flex-1 overflow-hidden">
+    <!-- Sidebar Navigation -->
+    <aside class="w-64 border-r border-slate-800 bg-slate-900/50 p-4 flex flex-col justify-between shrink-0">
+      <div class="space-y-6">
+        <div>
+          <div class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase px-3 mb-2">Queue & History</div>
+          <nav class="space-y-1">
+            <button onclick="switchScreen('review')" id="nav-review" class="nav-item w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg bg-blue-600/10 text-blue-400 border border-blue-500/20 text-left transition-all">
+              <span class="flex items-center gap-2.5">
+                <span class="text-base">📥</span> Review Queue
+              </span>
+              <span class="px-1.5 py-0.5 rounded-full text-[10px] bg-blue-500 text-white font-mono font-bold" id="queue-badge">3</span>
+            </button>
+
+            <button onclick="switchScreen('manual')" id="nav-manual" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-left transition-all">
+              <span class="text-base">➕</span> Manual Entry
+            </button>
+
+            <button onclick="switchScreen('publish-log')" id="nav-publish-log" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-left transition-all">
+              <span class="text-base">📜</span> Publish Log
+            </button>
+          </nav>
+        </div>
+
+        <!-- Admin Only Section -->
+        <div id="admin-nav-section" class="space-y-2">
+          <div class="flex items-center justify-between px-3 mb-2">
+            <span class="text-[11px] font-semibold tracking-wider text-amber-500/80 uppercase">Admin Zone</span>
+            <span class="text-[10px] font-mono px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">Locked</span>
+          </div>
+          <nav class="space-y-1">
+            <button onclick="switchScreen('settings')" id="nav-settings" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-left transition-all">
+              <span class="text-base">⚙️</span> Settings & Connectors
+            </button>
+
+            <button onclick="switchScreen('users')" id="nav-users" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-left transition-all">
+              <span class="text-base">👥</span> User Management
+            </button>
+
+            <button onclick="switchScreen('health')" id="nav-health" class="nav-item w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-left transition-all">
+              <span class="flex items-center gap-2.5">
+                <span class="text-base">🩺</span> Source Health
+              </span>
+              <span class="w-2 h-2 rounded-full bg-emerald-400" title="All connectors active"></span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- Quick Shortcuts Guide -->
+      <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-400 space-y-1.5">
+        <div class="font-semibold text-slate-300 flex items-center gap-1.5">
+          <span>⚡</span> Review Shortcuts
+        </div>
+        <div class="flex justify-between"><span>Approve item:</span> <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200 font-mono">A</kbd></div>
+        <div class="flex justify-between"><span>Reject item:</span> <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200 font-mono">R</kbd></div>
+        <div class="flex justify-between"><span>Snooze item:</span> <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200 font-mono">S</kbd></div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 overflow-y-auto p-6 custom-scrollbar bg-slate-950">
+
+      <!-- ========================================== -->
+      <!-- SCREEN 1: LOGIN SCREEN (MODAL / OVERLAY) -->
+      <!-- ========================================== -->
+      <section id="screen-login" class="screen-view hidden max-w-md mx-auto my-12 bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+        <div class="text-center mb-6">
+          <div class="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center text-xl text-white mx-auto mb-3 shadow-lg shadow-blue-500/20">
+            🔐
+          </div>
+          <h2 class="text-lg font-bold text-white">Pipeline Login</h2>
+          <p class="text-xs text-slate-400 mt-1">Single sign-on managed by administrator. No public registration.</p>
+        </div>
+
+        <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
+            <input type="email" id="login-email" value="admin@pipeline.internal" required class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Password</label>
+            <input type="password" id="login-password" value="••••••••••••" required class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+          </div>
+          <div class="p-2.5 rounded-lg bg-blue-950/40 border border-blue-800/50 text-[11px] text-blue-300 leading-relaxed">
+            ℹ️ Token-based JWT authentication stored in-memory. `GET /api/auth/me` executes upon authentication to resolve user role.
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs rounded-lg transition-colors shadow-md shadow-blue-500/20">
+            Sign In to Dashboard
+          </button>
+        </form>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- SCREEN 2: REVIEW QUEUE (THE CORE SCREEN) -->
+      <!-- ========================================== -->
+      <section id="screen-review" class="screen-view space-y-6">
+        <!-- Top Toolbar -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-lg font-bold text-white">Review Queue</h2>
+              <span class="px-2 py-0.5 rounded text-xs font-mono bg-blue-500/20 text-blue-400 border border-blue-500/30 font-semibold" id="queue-count-tag">3 pending items</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">Deduplicated candidate updates awaiting manual review and multi-channel publication.</p>
+          </div>
+
+          <!-- Bulk Actions & Filters -->
+          <div class="flex items-center gap-2.5">
+            <button onclick="bulkApproveAll()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shadow-sm">
+              <span>🚀</span> Bulk Approve All
+            </button>
+            <button onclick="dismissAll()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg border border-slate-700 transition-colors">
+              Clear Queue
+            </button>
+          </div>
+        </div>
+
+        <!-- Notification Toast Banner -->
+        <div id="toast-banner" class="hidden p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between">
+          <span id="toast-msg">Post approved and dispatched to WhatsApp and Telegram channels!</span>
+          <button onclick="this.parentElement.classList.add('hidden')" class="text-emerald-400 hover:text-white">✕</button>
+        </div>
+
+        <!-- Cards Container -->
+        <div id="queue-items-container" class="space-y-5">
+          <!-- Item 1 -->
+          <article class="review-card bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm hover:border-slate-700 transition-all" id="item-1">
+            <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4 mb-4">
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    Jobs & Hiring
+                  </span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-slate-300">
+                    Confidence: 98%
+                  </span>
+                  <span class="text-xs text-slate-500 font-mono">Ingested: 12 mins ago</span>
+                </div>
+                <h3 class="text-base font-bold text-white">Associate Software Engineer — Cloud Infrastructure</h3>
+                <div class="flex items-center gap-4 text-xs text-slate-400 flex-wrap">
+                  <span>🏢 <strong>Google</strong></span>
+                  <span>📍 Bangalore / Hyderabad (Hybrid)</span>
+                  <span>🎓 2025 & 2026 Graduating Batches</span>
+                  <span class="text-amber-400 font-medium">⏳ Deadline: Dec 15, 2026</span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <a href="https://careers.google.com" target="_blank" class="px-2.5 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 transition-colors">
+                  <span>Source Portal</span> ↗
+                </a>
+              </div>
+            </div>
+
+            <!-- Platform Variants Tab Bar & Editor -->
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-3">
+              <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+                <div class="flex items-center gap-1">
+                  <button onclick="switchVariant('item-1', 'wa')" id="item-1-tab-wa" class="variant-tab px-3 py-1 rounded text-xs font-semibold bg-blue-600 text-white transition-all">
+                    WhatsApp (Short)
+                  </button>
+                  <button onclick="switchVariant('item-1', 'tg')" id="item-1-tab-tg" class="variant-tab px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-white transition-all">
+                    Telegram (Markdown)
+                  </button>
+                  <button onclick="switchVariant('item-1', 'comm')" id="item-1-tab-comm" class="variant-tab px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-white transition-all">
+                    Community (Detailed)
+                  </button>
+                </div>
+                <span class="text-[11px] text-slate-400 italic">Inline edits sync automatically to payload</span>
+              </div>
+
+              <!-- Textarea for Variant -->
+              <textarea id="item-1-editor" rows="5" class="w-full text-xs font-mono bg-slate-900 border border-slate-800 rounded-md p-3 text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 leading-relaxed"></textarea>
+            </div>
+
+            <!-- Card Actions -->
+            <div class="flex items-center justify-between mt-4 pt-3 border-t border-slate-800/60">
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <span>Targets:</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">WhatsApp Channel</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">Telegram Bot</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button onclick="actionReject('item-1')" class="px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg border border-slate-800 hover:border-rose-500/30 transition-all" title="Shortcut: R">
+                  Reject (R)
+                </button>
+                <button onclick="actionSnooze('item-1')" class="px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg border border-slate-800 hover:border-amber-500/30 transition-all" title="Shortcut: S">
+                  Snooze (S)
+                </button>
+                <button onclick="actionApprove('item-1')" class="px-4 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-all shadow-sm shadow-emerald-500/20 flex items-center gap-1.5" title="Shortcut: A">
+                  <span>✓</span> Approve & Publish (A)
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Item 2 -->
+          <article class="review-card bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm hover:border-slate-700 transition-all" id="item-2">
+            <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4 mb-4">
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                    Admit Card / Urgent
+                  </span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-slate-300">
+                    Confidence: 99%
+                  </span>
+                  <span class="text-xs text-slate-500 font-mono">Ingested: 35 mins ago</span>
+                </div>
+                <h3 class="text-base font-bold text-white">GATE 2027 Hall Ticket & Admit Card Download Live</h3>
+                <div class="flex items-center gap-4 text-xs text-slate-400 flex-wrap">
+                  <span>🏛️ <strong>IIT Roorkee / GATE Office</strong></span>
+                  <span>📍 National Examination Centers</span>
+                  <span class="text-rose-400 font-semibold">🚨 Exam Date: Feb 07, 2027</span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <a href="https://gate.iitr.ac.in" target="_blank" class="px-2.5 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 transition-colors">
+                  <span>Source Portal</span> ↗
+                </a>
+              </div>
+            </div>
+
+            <!-- Platform Variants Tab Bar & Editor -->
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-lg p-3">
+              <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+                <div class="flex items-center gap-1">
+                  <button onclick="switchVariant('item-2', 'wa')" id="item-2-tab-wa" class="variant-tab px-3 py-1 rounded text-xs font-semibold bg-blue-600 text-white transition-all">
+                    WhatsApp (Short)
+                  </button>
+                  <button onclick="switchVariant('item-2', 'tg')" id="item-2-tab-tg" class="variant-tab px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-white transition-all">
+                    Telegram (Markdown)
+                  </button>
+                  <button onclick="switchVariant('item-2', 'comm')" id="item-2-tab-comm" class="variant-tab px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-white transition-all">
+                    Community (Detailed)
+                  </button>
+                </div>
+                <span class="text-[11px] text-slate-400 italic">Inline edits sync automatically to payload</span>
+              </div>
+
+              <textarea id="item-2-editor" rows="5" class="w-full text-xs font-mono bg-slate-900 border border-slate-800 rounded-md p-3 text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 leading-relaxed"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between mt-4 pt-3 border-t border-slate-800/60">
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <span>Targets:</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">WhatsApp Channel</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">Telegram Bot</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">Push Notification</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button onclick="actionReject('item-2')" class="px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg border border-slate-800 hover:border-rose-500/30 transition-all">
+                  Reject (R)
+                </button>
+                <button onclick="actionSnooze('item-2')" class="px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg border border-slate-800 hover:border-amber-500/30 transition-all">
+                  Snooze (S)
+                </button>
+                <button onclick="actionApprove('item-2')" class="px-4 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-all shadow-sm shadow-emerald-500/20 flex items-center gap-1.5">
+                  <span>✓</span> Approve & Publish (A)
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- SCREEN 3: MANUAL SUBMISSION FORM -->
+      <!-- ========================================== -->
+      <section id="screen-manual" class="screen-view hidden space-y-6 max-w-4xl">
+        <div class="pb-4 border-b border-slate-800">
+          <h2 class="text-lg font-bold text-white">Manual Update Submission</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Inject an unlisted opportunity directly into the pipeline schema. Feeds straight into Review Queue.</p>
+        </div>
+
+        <form onsubmit="handleManualSubmit(event)" class="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-5">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Category <span class="text-rose-400">*</span></label>
+              <select id="m-category" required class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+                <option value="Jobs & Hiring">Jobs & Hiring</option>
+                <option value="Internships">Internships</option>
+                <option value="Scholarships">Scholarships</option>
+                <option value="Hackathons & Competitions">Hackathons & Competitions</option>
+                <option value="Admit Card / Exam">Admit Card / Exam</option>
+                <option value="Results">Results & Shortlists</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Organization / Hiring Entity <span class="text-rose-400">*</span></label>
+              <input type="text" id="m-org" placeholder="e.g. Microsoft India, DRDO, ISRO" required class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-xs font-medium text-slate-300 mb-1">Update / Role Title <span class="text-rose-400">*</span></label>
+              <input type="text" id="m-title" placeholder="e.g. Graduate Trainee Engineer Program 2026" required class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Location / Mode</label>
+              <input type="text" id="m-location" placeholder="e.g. Remote / Hyderabad" class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Eligibility Criteria</label>
+              <input type="text" id="m-eligibility" placeholder="e.g. B.Tech / MCA (Any Branch)" class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Deadline Date</label>
+              <input type="date" id="m-deadline" class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Official Verification Link <span class="text-rose-400">*</span></label>
+              <input type="url" id="m-link" placeholder="https://..." required class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-xs font-medium text-slate-300 mb-1">Summary Description <span class="text-rose-400">*</span></label>
+              <textarea id="m-desc" rows="3" placeholder="Provide a concise 1-2 sentence overview of the announcement..." required class="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"></textarea>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-800 flex items-center justify-between">
+            <span class="text-xs text-slate-400">Calls <code class="font-mono text-blue-400">POST /api/manual-entries</code></span>
+            <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg shadow-md shadow-blue-500/20 transition-all">
+              Save & Feed to Review Queue ↗
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- SCREEN 4: PUBLISH LOG / HISTORY -->
+      <!-- ========================================== -->
+      <section id="screen-publish-log" class="screen-view hidden space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <h2 class="text-lg font-bold text-white">Publish Log & Dispatch History</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Audit log of all broadcasts dispatched to subscriber channels.</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input type="text" placeholder="Search history..." class="text-xs bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-blue-500 w-48">
+            <select class="text-xs bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-slate-300">
+              <option>All Platforms</option>
+              <option>WhatsApp</option>
+              <option>Telegram</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-950/50 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <th class="p-3.5">Timestamp</th>
+                <th class="p-3.5">Category</th>
+                <th class="p-3.5">Title & Org</th>
+                <th class="p-3.5">Dispatched To</th>
+                <th class="p-3.5">Approved By</th>
+                <th class="p-3.5 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-xs">
+              <tr class="hover:bg-slate-800/40 transition-colors">
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">Today, 19:42</td>
+                <td class="p-3.5"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400">Jobs</span></td>
+                <td class="p-3.5">
+                  <div class="font-medium text-white">Software Engineer II — Payments</div>
+                  <div class="text-slate-400 text-[11px]">Stripe • Dublin / Remote</div>
+                </td>
+                <td class="p-3.5">
+                  <div class="flex gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-800 text-emerald-300 text-[10px]">WA Channel</span>
+                    <span class="px-1.5 py-0.5 rounded bg-blue-950 border border-blue-800 text-blue-300 text-[10px]">TG Bot</span>
+                  </div>
+                </td>
+                <td class="p-3.5 text-slate-300">admin@pipeline</td>
+                <td class="p-3.5 text-right"><span class="text-emerald-400 font-semibold text-xs">✓ Sent (2.4k reach)</span></td>
+              </tr>
+
+              <tr class="hover:bg-slate-800/40 transition-colors">
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">Today, 16:15</td>
+                <td class="p-3.5"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-400">Internship</span></td>
+                <td class="p-3.5">
+                  <div class="font-medium text-white">Summer Research Fellowship 2027</div>
+                  <div class="text-slate-400 text-[11px]">Indian Institute of Science (IISc)</div>
+                </td>
+                <td class="p-3.5">
+                  <div class="flex gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded bg-blue-950 border border-blue-800 text-blue-300 text-[10px]">TG Bot</span>
+                  </div>
+                </td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">Auto-Publish Mode</td>
+                <td class="p-3.5 text-right"><span class="text-emerald-400 font-semibold text-xs">✓ Sent</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- SCREEN 5: SETTINGS & CONNECTORS (ADMIN ONLY) -->
+      <!-- ========================================== -->
+      <section id="screen-settings" class="screen-view hidden space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-lg font-bold text-white">Category & Plug-in Connectors</h2>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30 uppercase font-semibold">Admin Panel</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">Control ingestion sources, polling frequency, and automatic publishing triggers.</p>
+          </div>
+
+          <button onclick="openAddSourceModal()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-sm">
+            <span>🔌</span> Add New Connector
+          </button>
+        </div>
+
+        <!-- Category Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Category Card 1 -->
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                  💼 Jobs & Hiring
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                </h3>
+                <p class="text-[11px] text-slate-400">3 active sources connected</p>
+              </div>
+
+              <!-- Publish Mode Toggle -->
+              <div class="text-right">
+                <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">Publish Mode</span>
+                <select class="text-xs bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200">
+                  <option selected>Manual Approval</option>
+                  <option>Auto-Publish</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Sources List inside Category -->
+            <div class="space-y-2 border-t border-slate-800 pt-3">
+              <div class="flex items-center justify-between p-2 rounded bg-slate-950/60 border border-slate-800 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="text-emerald-400 font-bold">✅</span>
+                  <div>
+                    <div class="font-medium text-slate-200">Greenhouse Job Boards Feed</div>
+                    <div class="text-[10px] text-slate-500">API • Poll: Every 30 mins</div>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" checked class="sr-only peer">
+                  <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+              </div>
+
+              <div class="flex items-center justify-between p-2 rounded bg-slate-950/60 border border-slate-800 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="text-amber-400 font-bold">⚠️</span>
+                  <div>
+                    <div class="font-medium text-slate-200">TechCareers RSS Feed</div>
+                    <div class="text-[10px] text-amber-400/80">Stale (No new items in 48h)</div>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" checked class="sr-only peer">
+                  <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Category Card 2 -->
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                  🎓 Admit Cards & Exams
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                </h3>
+                <p class="text-[11px] text-slate-400">2 active sources connected</p>
+              </div>
+
+              <div class="text-right">
+                <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">Publish Mode</span>
+                <select class="text-xs bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200">
+                  <option selected>Manual Approval</option>
+                  <option>Auto-Publish</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="space-y-2 border-t border-slate-800 pt-3">
+              <div class="flex items-center justify-between p-2 rounded bg-slate-950/60 border border-slate-800 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="text-emerald-400 font-bold">✅</span>
+                  <div>
+                    <div class="font-medium text-slate-200">NTA Official Notifications Portal</div>
+                    <div class="text-[10px] text-slate-500">Scrape • Poll: Every 15 mins</div>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" checked class="sr-only peer">
+                  <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+              </div>
+
+              <div class="flex items-center justify-between p-2 rounded bg-slate-950/60 border border-slate-800 text-xs opacity-60">
+                <div class="flex items-center gap-2">
+                  <span class="text-slate-500 font-bold">⏸️</span>
+                  <div>
+                    <div class="font-medium text-slate-300">State Public Service Commission</div>
+                    <div class="text-[10px] text-slate-500">Parked / Disabled</div>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" class="sr-only peer">
+                  <div class="w-7 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- SCREEN 6: USER MANAGEMENT (ADMIN ONLY) -->
+      <!-- ========================================== -->
+      <section id="screen-users" class="screen-view hidden space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-lg font-bold text-white">User Accounts & Roles</h2>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30 uppercase font-semibold">Admin Panel</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">Control pipeline access, assign admin/user roles, and deactivate compromised tokens.</p>
+          </div>
+
+          <button onclick="toggleAddUserModal()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-sm">
+            <span>👤</span> Create User Account
+          </button>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-950/50 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <th class="p-3.5">User Identity</th>
+                <th class="p-3.5">Assigned Role</th>
+                <th class="p-3.5">Status</th>
+                <th class="p-3.5">Last Login</th>
+                <th class="p-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-xs">
+              <!-- Admin Row (Current User) -->
+              <tr class="hover:bg-slate-800/40 transition-colors">
+                <td class="p-3.5">
+                  <div class="font-medium text-white flex items-center gap-1.5">
+                    admin@pipeline.internal
+                    <span class="text-[10px] font-mono bg-blue-500/20 text-blue-400 px-1 py-0.2 rounded">You</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 font-mono">UID: usr_admin_001</div>
+                </td>
+                <td class="p-3.5">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-400 border border-purple-500/30">
+                    Administrator
+                  </span>
+                </td>
+                <td class="p-3.5"><span class="text-emerald-400 font-medium">● Active</span></td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">Just now</td>
+                <td class="p-3.5 text-right">
+                  <button disabled class="text-slate-600 cursor-not-allowed text-xs" title="Cannot deactivate your own session">Deactivate</button>
+                </td>
+              </tr>
+
+              <!-- Regular User Row -->
+              <tr class="hover:bg-slate-800/40 transition-colors">
+                <td class="p-3.5">
+                  <div class="font-medium text-white">editor@pipeline.internal</div>
+                  <div class="text-[11px] text-slate-500 font-mono">UID: usr_moderator_009</div>
+                </td>
+                <td class="p-3.5">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">
+                    User (Moderator)
+                  </span>
+                </td>
+                <td class="p-3.5"><span class="text-emerald-400 font-medium">● Active</span></td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">Yesterday, 14:10</td>
+                <td class="p-3.5 text-right">
+                  <button onclick="alert('Calls DELETE /api/users/usr_moderator_009 (Soft-delete)')" class="text-rose-400 hover:text-rose-300 text-xs font-medium">
+                    Deactivate
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- SCREEN 7: SOURCE HEALTH DASHBOARD (ADMIN) -->
+      <!-- ========================================== -->
+      <section id="screen-health" class="screen-view hidden space-y-6">
+        <div class="pb-4 border-b border-slate-800">
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-white">Connector Health & Telemetry</h2>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30 uppercase font-semibold">Admin Panel</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">Real-time status of scraping routines, RSS readers, and Telegram alert triggers.</p>
+        </div>
+
+        <!-- Metric Badges -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+            <span class="text-xs text-slate-400">Total Connectors</span>
+            <div class="text-xl font-bold text-white mt-1">12</div>
+            <span class="text-[10px] text-emerald-400">10 active polling</span>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+            <span class="text-xs text-slate-400">Healthy</span>
+            <div class="text-xl font-bold text-emerald-400 mt-1">9</div>
+            <span class="text-[10px] text-slate-500">Latency &lt; 850ms</span>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+            <span class="text-xs text-slate-400">Stale Feeds</span>
+            <div class="text-xl font-bold text-amber-400 mt-1">1</div>
+            <span class="text-[10px] text-amber-400/80">No updates &gt; 48h</span>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+            <span class="text-xs text-slate-400">Broken / Error</span>
+            <div class="text-xl font-bold text-rose-500 mt-1">0</div>
+            <span class="text-[10px] text-slate-500">Telegram alert silent</span>
+          </div>
+        </div>
+
+        <!-- Telemetry Table -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-950/50 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <th class="p-3.5">Source Name</th>
+                <th class="p-3.5">Type</th>
+                <th class="p-3.5">Last Run</th>
+                <th class="p-3.5">24h Ingested</th>
+                <th class="p-3.5">Health State</th>
+                <th class="p-3.5 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+              <tr class="hover:bg-slate-800/40">
+                <td class="p-3.5 font-medium text-white">NTA Examination Feed</td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">Scraper</td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">4 mins ago</td>
+                <td class="p-3.5 text-slate-200 font-mono">14 items</td>
+                <td class="p-3.5"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400">✅ Healthy</span></td>
+                <td class="p-3.5 text-right"><button class="text-blue-400 hover:underline">Trigger Now</button></td>
+              </tr>
+              <tr class="hover:bg-slate-800/40">
+                <td class="p-3.5 font-medium text-white">Greenhouse API Connector</td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">REST API</td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">18 mins ago</td>
+                <td class="p-3.5 text-slate-200 font-mono">68 items</td>
+                <td class="p-3.5"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400">✅ Healthy</span></td>
+                <td class="p-3.5 text-right"><button class="text-blue-400 hover:underline">Trigger Now</button></td>
+              </tr>
+              <tr class="hover:bg-slate-800/40">
+                <td class="p-3.5 font-medium text-white">TechCareers News Feed</td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">RSS XML</td>
+                <td class="p-3.5 text-slate-400 font-mono text-[11px]">1 hour ago</td>
+                <td class="p-3.5 text-slate-400 font-mono">0 items</td>
+                <td class="p-3.5"><span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-400">⚠️ Stale</span></td>
+                <td class="p-3.5 text-right"><button class="text-blue-400 hover:underline">Inspect Log</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Interactive JavaScript Logic -->
+  <script>
+    // State storage
+    const state = {
+      role: 'admin',
+      activeScreen: 'review',
+      data: {
+        'item-1': {
+          wa: `🚨 *Jobs: Associate Software Engineer*\n🏛️ *Org:* Google\n📍 *Location:* Bangalore / Hyderabad (Hybrid)\n🎓 *Eligibility:* 2025 & 2026 Graduating Batches\n⏳ *Deadline:* Dec 15, 2026\n\n👉 *Apply / Details:* https://careers.google.com`,
+          tg: `🚀 *Associate Software Engineer* | *Google*\n🏷️ _Jobs & Hiring_\n\n📌 *Summary:* Opportunity to work on distributed cloud infrastructure.\n📍 *Location:* Bangalore / Hyderabad\n🎯 *Eligibility:* 2025 & 2026 Batches\n⏰ *Deadline:* \`Dec 15, 2026\`\n\n🔗 [Click Here to View & Apply](https://careers.google.com)\n\n#Jobs #Google #Opportunities`,
+          comm: `## 📢 [Jobs] Associate Software Engineer — Google\n\n> **Application Deadline:** Dec 15, 2026\n> **Location:** Bangalore / Hyderabad\n> **Source Link:** https://careers.google.com\n\n### 📌 Overview\nOpportunity to build high-scale cloud backend services.\n\n### 🎯 Eligibility\n- Batches: 2025 & 2026 B.Tech/B.E graduates\n\n*Verified via Update Aggregator Pipeline*`
+        },
+        'item-2': {
+          wa: `⚠️ *Admit Card: GATE 2027 Hall Ticket Download Live*\n🏛️ *Org:* IIT Roorkee / GATE Office\n📍 *Location:* National Exam Centers\n🚨 *Exam Date:* Feb 07, 2027\n\n👉 *Download Card:* https://gate.iitr.ac.in`,
+          tg: `⚠️ *GATE 2027 Hall Ticket Out* | *IIT Roorkee*\n🏷️ _Admit Card / Exam_\n\n📌 *Status:* Admit cards now downloadable on the official portal.\n🚨 *Exam Date:* \`Feb 07, 2027\`\n\n🔗 [Download Admit Card Directly](https://gate.iitr.ac.in)\n\n#GATE2027 #AdmitCard #IITRoorkee`,
+          comm: `## 🚨 [Admit Card] GATE 2027 Hall Ticket & Admit Card Download\n\n> **Exam Date:** Feb 07, 2027\n> **Portal Link:** https://gate.iitr.ac.in\n\n### 📌 Important Instructions\nDownload your hall ticket and verify photograph, signature, and exam center code immediately.`
+        }
+      }
+    };
+
+    // Initialize item textarea
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById('item-1-editor').value = state.data['item-1'].wa;
+      document.getElementById('item-2-editor').value = state.data['item-2'].wa;
+    });
+
+    // Switch active platform variant tab
+    function switchVariant(itemId, variantKey) {
+      const editor = document.getElementById(`${itemId}-editor`);
+      // Update text
+      editor.value = state.data[itemId][variantKey];
+
+      // Update tab styles
+      ['wa', 'tg', 'comm'].forEach(v => {
+        const btn = document.getElementById(`${itemId}-tab-${v}`);
+        if (v === variantKey) {
+          btn.className = "variant-tab px-3 py-1 rounded text-xs font-semibold bg-blue-600 text-white transition-all";
+        } else {
+          btn.className = "variant-tab px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-white transition-all";
+        }
+      });
+    }
+
+    // Role switcher simulator
+    function setRole(role) {
+      state.role = role;
+      const adminBtn = document.getElementById('role-admin-btn');
+      const userBtn = document.getElementById('role-user-btn');
+      const adminNavSection = document.getElementById('admin-nav-section');
+      const roleLabel = document.getElementById('role-label');
+      const userEmailDisplay = document.getElementById('user-email-display');
+      const userAvatar = document.getElementById('user-avatar');
+
+      if (role === 'admin') {
+        adminBtn.className = "px-2.5 py-1 rounded font-medium bg-blue-600 text-white transition-all";
+        userBtn.className = "px-2.5 py-1 rounded font-medium text-slate-400 hover:text-white transition-all";
+        adminNavSection.classList.remove('hidden');
+        roleLabel.innerText = "admin";
+        userEmailDisplay.innerText = "admin@pipeline.internal";
+        userAvatar.innerText = "AD";
+      } else {
+        userBtn.className = "px-2.5 py-1 rounded font-medium bg-blue-600 text-white transition-all";
+        adminBtn.className = "px-2.5 py-1 rounded font-medium text-slate-400 hover:text-white transition-all";
+        adminNavSection.classList.add('hidden'); // Cosmetic UX hide as defined in doc 2 §3
+        roleLabel.innerText = "user";
+        userEmailDisplay.innerText = "user@pipeline.internal";
+        userAvatar.innerText = "US";
+
+        // If currently on an admin screen, move to review
+        if (['settings', 'users', 'health'].includes(state.activeScreen)) {
+          switchScreen('review');
+        }
+      }
+    }
+
+    // Navigation Switcher
+    function switchScreen(screenId) {
+      state.activeScreen = screenId;
+
+      // Hide all screens
+      document.querySelectorAll('.screen-view').forEach(el => el.classList.add('hidden'));
+
+      // Show selected screen
+      const target = document.getElementById(`screen-${screenId}`);
+      if (target) target.classList.remove('hidden');
+
+      // Update Nav buttons styling
+      document.querySelectorAll('.nav-item').forEach(el => {
+        el.className = "nav-item w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-left transition-all";
+      });
+
+      const activeNav = document.getElementById(`nav-${screenId}`);
+      if (activeNav) {
+        activeNav.className = "nav-item w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg bg-blue-600/10 text-blue-400 border border-blue-500/20 text-left transition-all";
+      }
+    }
+
+    // Action handlers
+    function actionApprove(itemId) {
+      showToast(`Item ${itemId} approved & published to WhatsApp and Telegram!`);
+      const card = document.getElementById(itemId);
+      card.style.opacity = '0.3';
+      setTimeout(() => {
+        card.remove();
+        updateQueueCount();
+      }, 300);
+    }
+
+    function actionReject(itemId) {
+      showToast(`Item ${itemId} rejected and discarded.`);
+      const card = document.getElementById(itemId);
+      card.remove();
+      updateQueueCount();
+    }
+
+    function actionSnooze(itemId) {
+      showToast(`Item ${itemId} snoozed for 4 hours.`);
+      const card = document.getElementById(itemId);
+      card.remove();
+      updateQueueCount();
+    }
+
+    function bulkApproveAll() {
+      showToast('All pending items approved and queued for broadcast.');
+      document.getElementById('queue-items-container').innerHTML = '<div class="p-8 text-center text-slate-500 text-xs bg-slate-900 border border-slate-800 rounded-xl">✨ All caught up! The Review Queue is currently empty.</div>';
+      document.getElementById('queue-badge').innerText = '0';
+      document.getElementById('queue-count-tag').innerText = '0 pending items';
+    }
+
+    function dismissAll() {
+      document.getElementById('queue-items-container').innerHTML = '<div class="p-8 text-center text-slate-500 text-xs bg-slate-900 border border-slate-800 rounded-xl">Queue cleared.</div>';
+      document.getElementById('queue-badge').innerText = '0';
+      document.getElementById('queue-count-tag').innerText = '0 pending items';
+    }
+
+    function updateQueueCount() {
+      const count = document.querySelectorAll('.review-card').length;
+      document.getElementById('queue-badge').innerText = count;
+      document.getElementById('queue-count-tag').innerText = `${count} pending items`;
+      if (count === 0) {
+        document.getElementById('queue-items-container').innerHTML = '<div class="p-8 text-center text-slate-500 text-xs bg-slate-900 border border-slate-800 rounded-xl">✨ All caught up! The Review Queue is currently empty.</div>';
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast-banner');
+      document.getElementById('toast-msg').innerText = msg;
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 4000);
+    }
+
+    // Keyboard Shortcuts (A, R, S)
+    window.addEventListener('keydown', (e) => {
+      // Only trigger if not typing inside an input or textarea
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+      const firstCard = document.querySelector('.review-card');
+      if (!firstCard) return;
+
+      const id = firstCard.id;
+      if (e.key === 'a' || e.key === 'A') {
+        actionApprove(id);
+      } else if (e.key === 'r' || e.key === 'R') {
+        actionReject(id);
+      } else if (e.key === 's' || e.key === 'S') {
+        actionSnooze(id);
+      }
+    });
+
+    // Form Submissions
+    function handleManualSubmit(e) {
+      e.preventDefault();
+      showToast('Manual submission validated and sent to Review Queue (POST /api/manual-entries)');
+      switchScreen('review');
+    }
+
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      showToast('Session verified via POST /api/auth/login. Redirecting to Review Queue...');
+      switchScreen('review');
+    }
+
+    function openAddSourceModal() {
+      alert("Add Connector Form (POST /api/sources/:id/preview):\n1. Select Type (API / RSS / Scrape)\n2. Base URL + Auth Key\n3. Map response fields to schema (title, org, deadline, link)\n4. Test run preview check");
+    }
+
+    function toggleAddUserModal() {
+      alert("Add User Form (POST /api/users):\n1. Email\n2. Temporary Password\n3. Role (admin / user)\nSaves soft-delete capable user record.");
+    }
+  </script>
+</body>
+</html>
