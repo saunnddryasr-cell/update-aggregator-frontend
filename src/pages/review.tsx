@@ -1,123 +1,178 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Head from "next/head";
 import { ReviewCard } from "@/components/ReviewCard";
-import { PostItem, PostVariants } from "@/types";
+import { apiFetch, ApiError } from "@/lib/api";
+import { CATEGORY_META } from "@/lib/templates";
+import { CategorySlug, PlatformKey, PostVariants, ReviewQueueItem } from "@/types";
 
 interface ReviewQueuePageProps {
+  token: string;
   onQueueCountChange?: (count: number) => void;
+  onUnauthorized?: () => void;
 }
 
-const INITIAL_QUEUE_DATA: PostItem[] = [
-  {
-    id: "item_post_101",
-    category: "Jobs & Hiring",
-    title: "Associate Software Engineer — Cloud Infrastructure",
-    org: "Google",
-    description: "Opportunity to build high-scale cloud backend services and distributed systems.",
-    deadline: "Dec 15, 2026",
-    location: "Bangalore / Hyderabad (Hybrid)",
-    eligibility: "2025 & 2026 Graduating Batches (B.Tech/B.E)",
-    sourceLink: "https://careers.google.com",
-    confidence: 98,
-    ingestedAt: "12 mins ago",
-    variants: {
-      whatsapp: `🚨 *Jobs: Associate Software Engineer*\n🏛️ *Org:* Google\n📍 *Location:* Bangalore / Hyderabad (Hybrid)\n🎓 *Eligibility:* 2025 & 2026 Graduating Batches\n⏳ *Deadline:* Dec 15, 2026\n\n👉 *Apply / Details:* https://careers.google.com`,
-      telegram: `🚀 *Associate Software Engineer* | *Google*\n🏷️ _Jobs & Hiring_\n\n📌 *Summary:* Opportunity to work on distributed cloud infrastructure.\n📍 *Location:* Bangalore / Hyderabad\n🎯 *Eligibility:* 2025 & 2026 Batches\n⏰ *Deadline:* \`Dec 15, 2026\`\n\n🔗 [Click Here to View & Apply](https://careers.google.com)\n\n---\n#Jobs #Google #Opportunities`,
-      community: `## 📢 [Jobs] Associate Software Engineer — Google\n\n> **Application Deadline:** Dec 15, 2026\n> **Location:** Bangalore / Hyderabad\n> **Source Link:** [Careers Portal](https://careers.google.com)\n\n### 📌 Overview\nOpportunity to build high-scale cloud backend services.\n\n### 🎯 Eligibility\n- Batches: 2025 & 2026 B.Tech/B.E graduates\n- Minimum GPA: 7.0/10\n\n*Verified via Update Aggregator Pipeline*`,
-    },
-  },
-  {
-    id: "item_post_102",
-    category: "Admit Card / Urgent",
-    title: "GATE 2027 Hall Ticket & Admit Card Download Live",
-    org: "IIT Roorkee / GATE Office",
-    description: "Admit cards for GATE 2027 examination are now available for registered candidates.",
-    deadline: "Feb 07, 2027",
-    location: "National Examination Centers",
-    eligibility: "All Registered GATE Applicants",
-    sourceLink: "https://gate.iitr.ac.in",
-    confidence: 99,
-    ingestedAt: "35 mins ago",
-    variants: {
-      whatsapp: `⚠️ *Admit Card: GATE 2027 Hall Ticket Download Live*\n🏛️ *Org:* IIT Roorkee / GATE Office\n📍 *Location:* National Exam Centers\n🚨 *Exam Date:* Feb 07, 2027\n\n👉 *Download Card:* https://gate.iitr.ac.in`,
-      telegram: `⚠️ *GATE 2027 Hall Ticket Out* | *IIT Roorkee*\n🏷️ _Admit Card / Exam_\n\n📌 *Status:* Admit cards now downloadable on the official portal.\n🚨 *Exam Date:* \`Feb 07, 2027\`\n\n🔗 [Download Admit Card Directly](https://gate.iitr.ac.in)\n\n---\n#GATE2027 #AdmitCard #IITRoorkee`,
-      community: `## 🚨 [Admit Card] GATE 2027 Hall Ticket & Admit Card Download\n\n> **Exam Date:** Feb 07, 2027\n> **Portal Link:** [GATE Portal](https://gate.iitr.ac.in)\n\n### 📌 Important Instructions\nDownload your hall ticket and verify photograph, signature, and exam center code immediately. Report discrepancies to the helpdesk.`,
-    },
-  },
-  {
-    id: "item_post_103",
-    category: "Scholarships",
-    title: "Global AI & Quantum Fellowship 2027",
-    org: "Indian Institute of Science (IISc)",
-    description: "Full research fellowship covering stipend and tuition for quantum computational research.",
-    deadline: "Jan 20, 2027",
-    location: "Bangalore",
-    eligibility: "Final year undergrads & Masters candidates",
-    sourceLink: "https://iisc.ac.in/fellowships",
-    confidence: 94,
-    ingestedAt: "1 hour ago",
-    variants: {
-      whatsapp: `🌟 *Scholarship: Global AI & Quantum Fellowship 2027*\n🏛️ *Org:* IISc Bangalore\n📍 *Location:* Bangalore\n🎓 *Eligibility:* Final year undergrads & Masters\n⏳ *Deadline:* Jan 20, 2027\n\n👉 *Details:* https://iisc.ac.in/fellowships`,
-      telegram: `🌟 *Global AI & Quantum Fellowship 2027* | *IISc*\n🏷️ _Scholarships_\n\n📌 *Overview:* Full research fellowship covering stipend and tuition.\n⏰ *Deadline:* \`Jan 20, 2027\`\n\n🔗 [Explore Fellowship Details](https://iisc.ac.in/fellowships)\n\n---\n#Scholarship #IISc #Research`,
-      community: `## 🌟 [Scholarship] Global AI & Quantum Fellowship 2027 — IISc\n\n> **Deadline:** Jan 20, 2027\n> **Institute:** IISc Bangalore\n> **Link:** [Fellowship Portal](https://iisc.ac.in/fellowships)\n\n### 📌 Fellowship Scope\nFull financial coverage for students pursuing computational intelligence and quantum research.`,
-    },
-  },
-];
-
-export default function ReviewQueuePage({ onQueueCountChange }: ReviewQueuePageProps) {
-  const [items, setItems] = useState<PostItem[]>(INITIAL_QUEUE_DATA);
+export default function ReviewQueuePage({
+  token,
+  onQueueCountChange,
+  onUnauthorized,
+}: ReviewQueuePageProps) {
+  const [items, setItems] = useState<ReviewQueueItem[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>("");
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    onQueueCountChange?.(items.length);
-  }, [items.length, onQueueCountChange]);
-
-  // Global Keyboard Shortcuts (A: Approve first, R: Reject first, S: Snooze first)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)) return;
-      if (!items.length) return;
-
-      const firstId = items[0].id;
-      if (e.key === "a" || e.key === "A") {
-        handleApprove(firstId, items[0].variants);
-      } else if (e.key === "r" || e.key === "R") {
-        handleReject(firstId);
-      } else if (e.key === "s" || e.key === "S") {
-        handleSnooze(firstId);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [items]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
     setBannerMsg(msg);
     setTimeout(() => setBannerMsg(null), 4000);
   };
 
-  const handleApprove = async (id: string, variants: PostVariants) => {
-    // Simulated PUT /api/posts/:id
-    showNotification(`Post ${id} approved and dispatched to WhatsApp & Telegram channels!`);
-    setItems((prev) => prev.filter((i) => i.id !== id));
+  const loadQueue = useCallback(async () => {
+    if (!token) return;
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const qs = new URLSearchParams({ status: "pending" });
+      if (selectedCategory) qs.set("category", selectedCategory);
+      const data = await apiFetch<{ items: ReviewQueueItem[]; total: number }>(
+        `/api/posts?${qs.toString()}`,
+        token
+      );
+      setItems(data.items);
+      onQueueCountChange?.(data.total);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load review queue");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [token, selectedCategory, onQueueCountChange, onUnauthorized]);
+
+  useEffect(() => {
+    loadQueue();
+  }, [loadQueue]);
+
+  const handleSaveEdit = async (
+    postId: string,
+    bodyText: string,
+    rawId: string,
+    platform: PlatformKey
+  ) => {
+    try {
+      await apiFetch(`/api/posts/${encodeURIComponent(postId)}`, token, {
+        method: "PUT",
+        body: JSON.stringify({ body_text: bodyText }),
+      });
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === rawId
+            ? { ...item, variants: { ...item.variants, [platform]: bodyText } }
+            : item
+        )
+      );
+      showNotification(`Updated ${platform} draft for ${rawId}.`);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save post edit");
+    }
   };
 
-  const handleReject = (id: string) => {
-    showNotification(`Post ${id} rejected and removed from queue.`);
-    setItems((prev) => prev.filter((i) => i.id !== id));
-  };
+  const handleApprove = useCallback(
+    async (id: string, variants: PostVariants) => {
+      try {
+        await apiFetch(`/api/posts/${encodeURIComponent(id)}/approve`, token, {
+          method: "POST",
+          body: JSON.stringify({ variants }),
+        });
+        setItems((prev) => {
+          const next = prev.filter((i) => i.id !== id);
+          onQueueCountChange?.(next.length);
+          return next;
+        });
+        showNotification(`Post ${id} approved and dispatched to WhatsApp, Telegram & Community!`);
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to approve post");
+      }
+    },
+    [token, onQueueCountChange]
+  );
 
-  const handleSnooze = (id: string) => {
-    showNotification(`Post ${id} snoozed for 4 hours.`);
-    setItems((prev) => prev.filter((i) => i.id !== id));
-  };
+  const handleReject = useCallback(
+    async (id: string) => {
+      try {
+        await apiFetch(`/api/posts/${encodeURIComponent(id)}/reject`, token, {
+          method: "POST",
+        });
+        setItems((prev) => {
+          const next = prev.filter((i) => i.id !== id);
+          onQueueCountChange?.(next.length);
+          return next;
+        });
+        showNotification(`Post ${id} rejected and removed from queue.`);
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to reject post");
+      }
+    },
+    [token, onQueueCountChange]
+  );
+
+  const handleSnooze = useCallback(
+    async (id: string) => {
+      try {
+        await apiFetch(`/api/posts/${encodeURIComponent(id)}/snooze`, token, {
+          method: "POST",
+        });
+        setItems((prev) => {
+          const next = prev.filter((i) => i.id !== id);
+          onQueueCountChange?.(next.length);
+          return next;
+        });
+        showNotification(`Post ${id} snoozed.`);
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to snooze post");
+      }
+    },
+    [token, onQueueCountChange]
+  );
 
   const handleBulkApprove = async () => {
-    // Simulated POST /api/posts/bulk-approve
-    showNotification(`All ${items.length} items bulk-approved and published!`);
-    setItems([]);
+    if (items.length === 0) return;
+    try {
+      const ids = items.map((i) => i.id);
+      await apiFetch("/api/posts/bulk-approve", token, {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      });
+      showNotification(`All ${items.length} items bulk-approved and published!`);
+      setItems([]);
+      onQueueCountChange?.(0);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to bulk approve");
+    }
   };
+
+  // Global Keyboard Shortcuts (A: Approve first, R: Reject first, S: Snooze first)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      if (targetTag && ["INPUT", "TEXTAREA", "SELECT"].includes(targetTag)) return;
+      if (!items.length) return;
+
+      const first = items[0];
+      if (e.key === "a" || e.key === "A") {
+        handleApprove(first.id, first.variants);
+      } else if (e.key === "r" || e.key === "R") {
+        handleReject(first.id);
+      } else if (e.key === "s" || e.key === "S") {
+        handleSnooze(first.id);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [items, handleApprove, handleReject, handleSnooze]);
 
   return (
     <>
@@ -140,27 +195,43 @@ export default function ReviewQueuePage({ onQueueCountChange }: ReviewQueuePageP
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="text-xs bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200"
+            >
+              <option value="">All Categories</option>
+              {(Object.keys(CATEGORY_META) as CategorySlug[]).map((slug) => (
+                <option key={slug} value={slug}>
+                  {CATEGORY_META[slug].emoji} {CATEGORY_META[slug].label}
+                </option>
+              ))}
+            </select>
+
             {items.length > 0 && (
               <button
+                type="button"
                 onClick={handleBulkApprove}
                 className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shadow-sm"
               >
                 <span>🚀</span> Bulk Approve All
               </button>
             )}
+
             <button
-              onClick={() => setItems([])}
+              type="button"
+              onClick={loadQueue}
               className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg border border-slate-700 transition-colors"
             >
-              Clear Queue
+              Refresh
             </button>
           </div>
         </div>
 
-        {/* Notification Banner */}
+        {/* Notification / Error Banners */}
         {bannerMsg && (
-          <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between animate-fadeIn">
+          <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between">
             <span>{bannerMsg}</span>
             <button onClick={() => setBannerMsg(null)} className="text-emerald-400 hover:text-white">
               ✕
@@ -168,12 +239,27 @@ export default function ReviewQueuePage({ onQueueCountChange }: ReviewQueuePageP
           </div>
         )}
 
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between">
+            <span>{errorMsg}</span>
+            <button onClick={() => setErrorMsg(null)} className="text-rose-400 hover:text-white">
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Cards Queue */}
-        {items.length === 0 ? (
+        {isLoading ? (
+          <div className="p-12 text-center text-slate-400 text-xs bg-slate-900 border border-slate-800 rounded-xl font-mono">
+            Loading pending posts from GET /api/posts...
+          </div>
+        ) : items.length === 0 ? (
           <div className="p-12 text-center text-slate-500 text-xs bg-slate-900 border border-slate-800 rounded-xl space-y-2">
             <div className="text-2xl">✨</div>
             <div className="font-semibold text-slate-300">All caught up!</div>
-            <div>The Review Queue is currently empty. Automated connectors will deposit new candidate records here.</div>
+            <div>
+              The Review Queue is currently empty. Automated connectors and manual submissions will deposit new candidate records here.
+            </div>
           </div>
         ) : (
           <div className="space-y-5">
@@ -181,6 +267,7 @@ export default function ReviewQueuePage({ onQueueCountChange }: ReviewQueuePageP
               <ReviewCard
                 key={item.id}
                 item={item}
+                onSaveEdit={handleSaveEdit}
                 onApprove={handleApprove}
                 onReject={handleReject}
                 onSnooze={handleSnooze}

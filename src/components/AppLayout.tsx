@@ -8,7 +8,6 @@ interface AppLayoutProps {
   queueCount?: number;
   children: ReactNode;
   onLogout: () => void;
-  onSwitchRole: (role: "admin" | "user") => void;
 }
 
 export const AppLayout: React.FC<AppLayoutProps> = ({
@@ -16,10 +15,48 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   queueCount = 0,
   children,
   onLogout,
-  onSwitchRole,
 }) => {
   const router = useRouter();
   const isAdmin = user.role === "admin";
+
+  const inFlightNavRef = React.useRef(false);
+  const queuedPathRef = React.useRef<string | null>(null);
+
+  const performNavigation = React.useCallback(
+    async (path: string) => {
+      const currentPath = typeof window !== "undefined" ? window.location.pathname : router.pathname;
+      if (currentPath === path && !inFlightNavRef.current) return;
+      if (inFlightNavRef.current) {
+        queuedPathRef.current = path;
+        return;
+      }
+
+      inFlightNavRef.current = true;
+      try {
+        await router.push(path);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "";
+        const cancelled = (err as { cancelled?: boolean } | null)?.cancelled;
+        if (!cancelled && !msg.includes("Abort fetching component")) {
+          console.error(err);
+        }
+      } finally {
+        inFlightNavRef.current = false;
+        const nextPath = queuedPathRef.current;
+        queuedPathRef.current = null;
+        if (nextPath && nextPath !== path) {
+          void performNavigation(nextPath);
+        }
+      }
+    },
+    [router]
+  );
+
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    void performNavigation(path);
+  };
 
   const navItemClass = (path: string) =>
     `flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg transition-all ${
@@ -47,30 +84,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </div>
         </div>
 
-        {/* Role Simulator & User Info */}
-        <div className="flex items-center gap-4">
-          <div className="flex items-center bg-slate-800 p-1 rounded-lg border border-slate-700 text-xs">
-            <span className="text-slate-400 px-2 font-medium">Role Switcher:</span>
-            <button
-              onClick={() => onSwitchRole("admin")}
-              className={`px-2.5 py-1 rounded font-medium transition-all ${
-                isAdmin
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Admin
-            </button>
-            <button
-              onClick={() => onSwitchRole("user")}
-              className={`px-2.5 py-1 rounded font-medium transition-all ${
-                !isAdmin
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              User
-            </button>
+        {/* Authenticated User Info */}
+        <div className="flex items-center gap-3">
+          <div
+            className={`px-2.5 py-1 rounded-md text-[11px] font-mono border ${
+              isAdmin
+                ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                : "bg-slate-800 text-slate-300 border-slate-700"
+            }`}
+          >
+            Role: {isAdmin ? "Admin" : "User"}
           </div>
 
           <div className="h-5 w-px bg-slate-800"></div>
@@ -82,8 +105,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             <div className="text-xs">
               <div className="font-medium text-slate-200">{user.email}</div>
               <div className="text-[11px] text-emerald-400 flex items-center gap-1 font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span className="capitalize">{user.role}</span> role active
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>Authenticated</span>
               </div>
             </div>
             <button
@@ -105,7 +128,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 Queue & History
               </div>
               <nav className="space-y-1">
-                <Link href="/review" className={navItemClass("/review")}>
+                <Link
+                  href="/review"
+                  prefetch={false}
+                  onClick={(e) => handleNavClick(e, "/review")}
+                  className={navItemClass("/review")}
+                >
                   <span className="flex items-center gap-2.5">
                     <span>📥</span> Review Queue
                   </span>
@@ -116,13 +144,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   )}
                 </Link>
 
-                <Link href="/manual-entry" className={navItemClass("/manual-entry")}>
+                <Link
+                  href="/manual-entry"
+                  prefetch={false}
+                  onClick={(e) => handleNavClick(e, "/manual-entry")}
+                  className={navItemClass("/manual-entry")}
+                >
                   <span className="flex items-center gap-2.5">
                     <span>➕</span> Manual Submission
                   </span>
                 </Link>
 
-                <Link href="/publish-log" className={navItemClass("/publish-log")}>
+                <Link
+                  href="/publish-log"
+                  prefetch={false}
+                  onClick={(e) => handleNavClick(e, "/publish-log")}
+                  className={navItemClass("/publish-log")}
+                >
                   <span className="flex items-center gap-2.5">
                     <span>📜</span> Publish Log
                   </span>
@@ -130,7 +168,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               </nav>
             </div>
 
-            {/* Admin Only Section (Section 3 UX Gate) */}
+            {/* Admin Only Section (Document 2 §3 UX Gate) */}
             {isAdmin && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between px-3 mb-2">
@@ -142,19 +180,34 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   </span>
                 </div>
                 <nav className="space-y-1">
-                  <Link href="/settings" className={navItemClass("/settings")}>
+                  <Link
+                    href="/settings"
+                    prefetch={false}
+                    onClick={(e) => handleNavClick(e, "/settings")}
+                    className={navItemClass("/settings")}
+                  >
                     <span className="flex items-center gap-2.5">
                       <span>⚙️</span> Categories & Sources
                     </span>
                   </Link>
 
-                  <Link href="/users" className={navItemClass("/users")}>
+                  <Link
+                    href="/users"
+                    prefetch={false}
+                    onClick={(e) => handleNavClick(e, "/users")}
+                    className={navItemClass("/users")}
+                  >
                     <span className="flex items-center gap-2.5">
                       <span>👥</span> User Management
                     </span>
                   </Link>
 
-                  <Link href="/health" className={navItemClass("/health")}>
+                  <Link
+                    href="/health"
+                    prefetch={false}
+                    onClick={(e) => handleNavClick(e, "/health")}
+                    className={navItemClass("/health")}
+                  >
                     <span className="flex items-center justify-between w-full">
                       <span className="flex items-center gap-2.5">
                         <span>🩺</span> Source Health

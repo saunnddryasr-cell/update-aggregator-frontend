@@ -1,12 +1,19 @@
 import React, { useState } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { ManualEntryPayload } from "@/types";
+import { apiFetch, ApiError } from "@/lib/api";
+import { CATEGORY_META } from "@/lib/templates";
+import { CategorySlug, ManualEntryPayload } from "@/types";
 
-export default function ManualEntryPage() {
+interface ManualEntryPageProps {
+  token: string;
+  onUnauthorized?: () => void;
+}
+
+export default function ManualEntryPage({ token, onUnauthorized }: ManualEntryPageProps) {
   const router = useRouter();
   const [formData, setFormData] = useState<ManualEntryPayload>({
-    category: "Jobs & Hiring",
+    category: "college_admission",
     title: "",
     org: "",
     description: "",
@@ -17,19 +24,36 @@ export default function ManualEntryPage() {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resultState, setResultState] = useState<{ autoPublished: boolean } | null>(null);
+  const redirectTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setError(null);
 
     try {
-      // Simulation / Integration of POST /api/manual-entries
-      await new Promise((r) => setTimeout(r, 400));
-      setSuccess(true);
-      setTimeout(() => {
-        router.push("/review");
-      }, 1500);
+      const res = await apiFetch<{ auto_published: boolean }>("/api/manual-entries", token, {
+        method: "POST",
+        body: JSON.stringify(formData),
+      });
+      setResultState({ autoPublished: res.auto_published });
+      redirectTimerRef.current = setTimeout(() => {
+        router.push(res.auto_published ? "/publish-log" : "/review").catch(() => {});
+      }, 1400);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Failed to submit manual entry");
     } finally {
       setIsSubmitting(false);
     }
@@ -45,16 +69,24 @@ export default function ManualEntryPage() {
         <div className="pb-4 border-b border-slate-800">
           <h2 className="text-lg font-bold text-white">Manual Opportunity Submission</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Injects an unlisted opportunity directly into the normalized pipeline schema. Feeds straight into the Review Queue.
+            Injects an unlisted opportunity into the normalized schema and formats WhatsApp, Telegram, and Community variants on the backend.
           </p>
         </div>
 
-        {success ? (
+        {error && (
+          <div className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
+            {error}
+          </div>
+        )}
+
+        {resultState ? (
           <div className="p-6 bg-slate-900 border border-emerald-500/40 rounded-xl text-center space-y-2">
             <div className="text-2xl text-emerald-400">✓</div>
             <h3 className="text-sm font-bold text-white">Entry Successfully Ingested!</h3>
             <p className="text-xs text-slate-400">
-              Dispatched via <code>POST /api/manual-entries</code>. Redirecting to Review Queue for formatting verification...
+              {resultState.autoPublished
+                ? "Category is set to Auto-Publish — formatted and logged directly to Publish Log."
+                : "Dispatched via POST /api/manual-entries. Redirecting to Review Queue..."}
             </p>
           </div>
         ) : (
@@ -66,15 +98,18 @@ export default function ManualEntryPage() {
                 </label>
                 <select
                   value={formData.category}
-                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value as CategorySlug })}
                   className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
                 >
-                  <option value="Jobs & Hiring">Jobs & Hiring</option>
-                  <option value="Internships">Internships</option>
-                  <option value="Scholarships">Scholarships</option>
-                  <option value="Hackathons & Competitions">Hackathons & Competitions</option>
-                  <option value="Admit Card / Exam">Admit Card / Exam</option>
-                  <option value="Results">Results & Shortlists</option>
+                  {(Object.keys(CATEGORY_META) as CategorySlug[]).map((slug) => {
+                    const meta = CATEGORY_META[slug];
+                    return (
+                      <option key={slug} value={slug}>
+                        {meta.emoji} {meta.label}
+                        {meta.manualOnly ? " (Manual-Only Category)" : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -85,7 +120,7 @@ export default function ManualEntryPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Microsoft India, DRDO, ISRO"
+                  placeholder="e.g. Microsoft India, DRDO, IIT Madras"
                   value={formData.org}
                   onChange={(e) => setFormData({ ...formData, org: e.target.value })}
                   className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
@@ -99,7 +134,7 @@ export default function ManualEntryPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Graduate Trainee Engineer Program 2026"
+                  placeholder="e.g. B.Tech Admissions 2027 Counselling Schedule"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
@@ -110,7 +145,7 @@ export default function ManualEntryPage() {
                 <label className="block text-xs font-medium text-slate-300 mb-1">Location / Working Mode</label>
                 <input
                   type="text"
-                  placeholder="e.g. Remote / Bangalore / Hybrid"
+                  placeholder="e.g. Online / Bangalore / Pan-India"
                   value={formData.location}
                   onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                   className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
@@ -121,7 +156,7 @@ export default function ManualEntryPage() {
                 <label className="block text-xs font-medium text-slate-300 mb-1">Eligibility Criteria</label>
                 <input
                   type="text"
-                  placeholder="e.g. 2025/2026 Batch, B.Tech / MCA"
+                  placeholder="e.g. 2025/2026 Batch, Minimum 60% aggregate"
                   value={formData.eligibility}
                   onChange={(e) => setFormData({ ...formData, eligibility: e.target.value })}
                   className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
@@ -131,7 +166,8 @@ export default function ManualEntryPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">Application Deadline</label>
                 <input
-                  type="date"
+                  type="text"
+                  placeholder="e.g. 15 Mar 2026"
                   value={formData.deadline}
                   onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
                   className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500"
@@ -159,7 +195,7 @@ export default function ManualEntryPage() {
                 <textarea
                   rows={3}
                   required
-                  placeholder="Provide a concise 1-2 sentence overview of the announcement..."
+                  placeholder="Provide a concise description (automatically formatted for WhatsApp, Telegram Markdown, and Community)..."
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   className="w-full text-xs bg-slate-800 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
@@ -176,7 +212,7 @@ export default function ManualEntryPage() {
                 disabled={isSubmitting}
                 className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg shadow-md shadow-blue-500/20 transition-all disabled:opacity-50"
               >
-                {isSubmitting ? "Ingesting..." : "Save & Feed to Review Queue ↗"}
+                {isSubmitting ? "Formatting & Ingesting..." : "Save & Format Entry ↗"}
               </button>
             </div>
           </form>
